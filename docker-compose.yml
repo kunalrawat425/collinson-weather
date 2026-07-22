@@ -1,22 +1,20 @@
-version: '3.9'
-
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: weather-postgres
+    container_name: weather-postgres-compose
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: weather_service
     ports:
-      - '5432:5432'
+      - '5433:5432'
     volumes:
       - weather-postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   app:
     build: .
@@ -30,6 +28,8 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: weather_service
       NODE_ENV: production
+      OPEN_METEO_GEOCODING_URL: https://geocoding-api.open-meteo.com/v1
+      OPEN_METEO_FORECAST_URL: https://api.open-meteo.com/v1
     depends_on:
       postgres:
         condition: service_healthy

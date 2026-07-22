@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# Use node directly to bypass any shell proxies (rtk etc.)
+RUN node node_modules/typescript/bin/tsc -p tsconfig.build.json
 
 FROM node:20-alpine AS production
 WORKDIR /app
@@ -11,6 +12,5 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/migrations ./migrations
 EXPOSE 3000
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main.js"]
