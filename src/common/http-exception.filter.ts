@@ -1,13 +1,40 @@
-import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
-import { GqlExceptionFilter } from '@nestjs/graphql';
+import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { GqlArgumentsHost, GqlContextType, GqlExceptionFilter } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
+import { Response } from 'express';
 import { ThirdPartyServiceError } from './errors';
 
 @Catch()
 export class GlobalExceptionFilter implements GqlExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
 
-  catch(exception: unknown) {
+  catch(exception: unknown, host: ArgumentsHost) {
+    // Only convert to GraphQLError when inside a GraphQL operation.
+    // Plain HTTP requests (GET /, health checks) get a normal HTTP response.
+    const isGql = host.getType<GqlContextType>() === 'graphql';
+
+    if (!isGql) {
+      const ctx = host.switchToHttp();
+      const res = ctx.getResponse<Response>();
+      const status =
+        exception instanceof HttpException
+          ? exception.getStatus()
+          : HttpStatus.INTERNAL_SERVER_ERROR;
+      const msg =
+        exception instanceof HttpException
+          ? exception.message
+          : 'Internal server error';
+      if (status >= 500) {
+        this.logger.error(
+          `[http] ${status} ${msg}`,
+          exception instanceof Error ? exception.stack : String(exception),
+        );
+      }
+      res.status(status).json({ statusCode: status, message: msg });
+      return;
+    }
+
+    // --- GraphQL context below ---
 
     if (exception instanceof ThirdPartyServiceError) {
       const body = exception.getResponse() as Record<string, unknown>;
@@ -40,7 +67,6 @@ export class GlobalExceptionFilter implements GqlExceptionFilter {
       });
     }
 
-    // Completely unhandled — log full stack
     const msg = exception instanceof Error ? exception.message : String(exception);
     this.logger.error(
       `[unhandled_exception] ${msg}`,
