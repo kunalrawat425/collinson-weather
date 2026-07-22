@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { WeatherRecord } from './weather-record.entity';
 import { Location } from '../location/location.entity';
 import { OpenMeteoClient } from '../common/open-meteo.client';
+import { ThirdPartyServiceError } from '../common/errors';
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
 
@@ -24,9 +25,22 @@ export class WeatherService {
     const today = this.todayStr();
     const dateRange = this.buildDateRange(today, days);
 
-    const existing = await this.weatherRepo.find({
-      where: { location: { id: location.id }, forecastDate: In(dateRange) },
-    });
+    this.logger.log(
+      `[getRecords] city="${location.cityName}" id=${location.id} days=${days} range=${dateRange[0]}..${dateRange[dateRange.length - 1]}`,
+    );
+
+    let existing: WeatherRecord[];
+    try {
+      existing = await this.weatherRepo.find({
+        where: { location: { id: location.id }, forecastDate: In(dateRange) },
+      });
+    } catch (err) {
+      this.logger.error(
+        `[getRecords] DB read failed city="${location.cityName}"`,
+        err instanceof Error ? err.stack : String(err),
+      );
+      throw new InternalServerErrorException('Weather data unavailable — DB read error');
+    }
 
     const now = Date.now();
     const freshMap = new Map(
@@ -35,59 +49,108 @@ export class WeatherService {
         .map((r) => [r.forecastDate, r]),
     );
 
+    const staleRecords = existing.filter(
+      (r) => now - r.fetchedAt.getTime() >= STALE_THRESHOLD_MS,
+    );
+    const missingDates = dateRange.filter((d) => !existing.find((r) => r.forecastDate === d));
     const missingOrStaleDates = dateRange.filter((d) => !freshMap.has(d));
+
+    this.logger.log(
+      `[getRecords] city="${location.cityName}" fresh=${freshMap.size} stale=${staleRecords.length} missing=${missingDates.length}`,
+    );
 
     if (missingOrStaleDates.length > 0) {
       this.logger.log(
-        `Fetching ${missingOrStaleDates.length} missing/stale days for ${location.cityName} (requested ${days} days)`,
+        `[getRecords] fetching from Open-Meteo city="${location.cityName}" dates=[${missingOrStaleDates.join(', ')}]`,
       );
+
+      // ThirdPartyServiceError propagates as-is
       await this.fetchAndUpsert(location, days);
-      const refreshed = await this.weatherRepo.find({
-        where: { location: { id: location.id }, forecastDate: In(dateRange) },
-      });
+
+      let refreshed: WeatherRecord[];
+      try {
+        refreshed = await this.weatherRepo.find({
+          where: { location: { id: location.id }, forecastDate: In(dateRange) },
+        });
+      } catch (err) {
+        this.logger.error(
+          `[getRecords] DB read after upsert failed city="${location.cityName}"`,
+          err instanceof Error ? err.stack : String(err),
+        );
+        throw new InternalServerErrorException('Weather data unavailable — DB read error after refresh');
+      }
+
+      this.logger.log(
+        `[getRecords] upsert complete city="${location.cityName}" records=${refreshed.length}`,
+      );
       return refreshed;
     }
 
+    this.logger.log(
+      `[getRecords] served from DB city="${location.cityName}" records=${freshMap.size}`,
+    );
     return Array.from(freshMap.values());
   }
 
   private async fetchAndUpsert(location: Location, days: number): Promise<void> {
-    const forecasts = await this.openMeteo.fetchForecast(
-      location.latitude,
-      location.longitude,
-      days,
+    let forecasts;
+    try {
+      forecasts = await this.openMeteo.fetchForecast(
+        location.latitude,
+        location.longitude,
+        days,
+      );
+    } catch (err) {
+      if (err instanceof ThirdPartyServiceError) throw err;
+      this.logger.error(
+        `[fetchAndUpsert] unexpected error city="${location.cityName}"`,
+        err instanceof Error ? err.stack : String(err),
+      );
+      throw new InternalServerErrorException('Failed to fetch forecast data');
+    }
+
+    this.logger.log(
+      `[fetchAndUpsert] upserting ${forecasts.length} records city="${location.cityName}"`,
     );
 
-    for (const forecast of forecasts) {
-      await this.weatherRepo
-        .createQueryBuilder()
-        .insert()
-        .into(WeatherRecord)
-        .values({
-          location: { id: location.id },
-          forecastDate: forecast.date,
-          temperatureMax: forecast.temperatureMax,
-          temperatureMin: forecast.temperatureMin,
-          precipitationSum: forecast.precipitationSum,
-          snowfallSum: forecast.snowfallSum,
-          windSpeedMax: forecast.windSpeedMax,
-          uvIndexMax: forecast.uvIndexMax,
-          weatherCode: forecast.weatherCode,
-        })
-        .orUpdate(
-          [
-            'temperature_max',
-            'temperature_min',
-            'precipitation_sum',
-            'snowfall_sum',
-            'wind_speed_max',
-            'uv_index_max',
-            'weather_code',
-            'fetched_at',
-          ],
-          ['location_id', 'forecast_date'],
-        )
-        .execute();
+    try {
+      for (const forecast of forecasts) {
+        await this.weatherRepo
+          .createQueryBuilder()
+          .insert()
+          .into(WeatherRecord)
+          .values({
+            location: { id: location.id },
+            forecastDate: forecast.date,
+            temperatureMax: forecast.temperatureMax,
+            temperatureMin: forecast.temperatureMin,
+            precipitationSum: forecast.precipitationSum,
+            snowfallSum: forecast.snowfallSum,
+            windSpeedMax: forecast.windSpeedMax,
+            uvIndexMax: forecast.uvIndexMax,
+            weatherCode: forecast.weatherCode,
+          })
+          .orUpdate(
+            [
+              'temperature_max',
+              'temperature_min',
+              'precipitation_sum',
+              'snowfall_sum',
+              'wind_speed_max',
+              'uv_index_max',
+              'weather_code',
+              'fetched_at',
+            ],
+            ['location_id', 'forecast_date'],
+          )
+          .execute();
+      }
+    } catch (err) {
+      this.logger.error(
+        `[fetchAndUpsert] DB upsert failed city="${location.cityName}"`,
+        err instanceof Error ? err.stack : String(err),
+      );
+      throw new InternalServerErrorException('Failed to persist weather data');
     }
   }
 
