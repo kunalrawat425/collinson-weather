@@ -29,6 +29,7 @@ export class WeatherService {
       `[getRecords] city="${location.cityName}" id=${location.id} days=${days} range=${dateRange[0]}..${dateRange[dateRange.length - 1]}`,
     );
 
+    // Step 1: read all records for the date range from DB
     let existing: WeatherRecord[];
     try {
       existing = await this.weatherRepo.find({
@@ -42,30 +43,51 @@ export class WeatherService {
       throw new InternalServerErrorException('Weather data unavailable — DB read error');
     }
 
+    // Step 2: per-record staleness check — build a map of only fresh records
     const now = Date.now();
-    const freshMap = new Map(
-      existing
-        .filter((r) => now - r.fetchedAt.getTime() < STALE_THRESHOLD_MS)
-        .map((r) => [r.forecastDate, r]),
-    );
+    const freshMap = new Map<string, WeatherRecord>();
 
-    const staleRecords = existing.filter(
-      (r) => now - r.fetchedAt.getTime() >= STALE_THRESHOLD_MS,
-    );
+    for (const record of existing) {
+      const ageMs = now - record.fetchedAt.getTime();
+      const isStale = ageMs >= STALE_THRESHOLD_MS;
+      this.logger.debug(
+        `[staleness] city="${location.cityName}" date=${record.forecastDate} age=${Math.round(ageMs / 1000)}s stale=${isStale}`,
+      );
+      if (!isStale) {
+        freshMap.set(record.forecastDate, record);
+      }
+    }
+
     const missingDates = dateRange.filter((d) => !existing.find((r) => r.forecastDate === d));
+    const staleDates = existing
+      .filter((r) => !freshMap.has(r.forecastDate))
+      .map((r) => r.forecastDate);
     const missingOrStaleDates = dateRange.filter((d) => !freshMap.has(d));
 
     this.logger.log(
-      `[getRecords] city="${location.cityName}" fresh=${freshMap.size} stale=${staleRecords.length} missing=${missingDates.length}`,
+      `[getRecords] city="${location.cityName}" total=${dateRange.length} fresh=${freshMap.size} stale=${staleDates.length} missing=${missingDates.length}`,
     );
 
+    if (staleDates.length)
+      this.logger.log(`[getRecords] stale dates: [${staleDates.join(', ')}]`);
+    if (missingDates.length)
+      this.logger.log(`[getRecords] missing dates: [${missingDates.join(', ')}]`);
+
+    // Step 3: delta fetch — only if any date is missing or stale
     if (missingOrStaleDates.length > 0) {
+      // Open-Meteo always returns a window from today, so we fetch enough days
+      // to cover the furthest stale/missing date. Fresh dates in-range get
+      // upserted too (harmless — same data, refreshes fetched_at).
+      const furthestIndex = Math.max(
+        ...missingOrStaleDates.map((d) => dateRange.indexOf(d)),
+      );
+      const fetchDays = furthestIndex + 1;
+
       this.logger.log(
-        `[getRecords] fetching from Open-Meteo city="${location.cityName}" dates=[${missingOrStaleDates.join(', ')}]`,
+        `[getRecords] delta fetch city="${location.cityName}" stale/missing=[${missingOrStaleDates.join(', ')}] fetchDays=${fetchDays} (furthest index=${furthestIndex})`,
       );
 
-      // ThirdPartyServiceError propagates as-is
-      await this.fetchAndUpsert(location, days);
+      await this.fetchAndUpsert(location, fetchDays);
 
       let refreshed: WeatherRecord[];
       try {
@@ -81,18 +103,22 @@ export class WeatherService {
       }
 
       this.logger.log(
-        `[getRecords] upsert complete city="${location.cityName}" records=${refreshed.length}`,
+        `[getRecords] refresh complete city="${location.cityName}" records=${refreshed.length}`,
       );
       return refreshed;
     }
 
     this.logger.log(
-      `[getRecords] served from DB city="${location.cityName}" records=${freshMap.size}`,
+      `[getRecords] all fresh — served from DB city="${location.cityName}" records=${freshMap.size}`,
     );
     return Array.from(freshMap.values());
   }
 
   private async fetchAndUpsert(location: Location, days: number): Promise<void> {
+    this.logger.log(
+      `[fetchAndUpsert] calling Open-Meteo city="${location.cityName}" days=${days}`,
+    );
+
     let forecasts;
     try {
       forecasts = await this.openMeteo.fetchForecast(
@@ -144,6 +170,10 @@ export class WeatherService {
             ['location_id', 'forecast_date'],
           )
           .execute();
+
+        this.logger.debug(
+          `[fetchAndUpsert] upserted date=${forecast.date} city="${location.cityName}"`,
+        );
       }
     } catch (err) {
       this.logger.error(
