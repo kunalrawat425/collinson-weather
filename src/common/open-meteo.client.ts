@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
 
 export interface GeocodingResult {
@@ -25,13 +26,19 @@ export class OpenMeteoClient {
   private readonly geoClient: AxiosInstance;
   private readonly forecastClient: AxiosInstance;
 
-  constructor() {
+  constructor(private readonly config: ConfigService) {
     this.geoClient = axios.create({
-      baseURL: 'https://geocoding-api.open-meteo.com/v1',
+      baseURL: config.get<string>(
+        'OPEN_METEO_GEOCODING_URL',
+        'https://geocoding-api.open-meteo.com/v1',
+      ),
       timeout: 10000,
     });
     this.forecastClient = axios.create({
-      baseURL: 'https://api.open-meteo.com/v1',
+      baseURL: config.get<string>(
+        'OPEN_METEO_FORECAST_URL',
+        'https://api.open-meteo.com/v1',
+      ),
       timeout: 10000,
     });
   }

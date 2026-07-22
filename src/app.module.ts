@@ -23,7 +23,7 @@ import { ActivityModule } from './activity/activity.module';
         database: config.get<string>('DB_NAME', 'weather_service'),
         autoLoadEntities: true,
         synchronize: false,
-        migrations: [join(__dirname, '..', 'migrations', '*.{ts,js}')],
+        migrations: [join(__dirname, 'migrations', '*.js')],
         migrationsRun: true,
         logging: config.get<string>('NODE_ENV') !== 'test',
       }),

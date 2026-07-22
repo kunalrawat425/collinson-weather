@@ -9,6 +9,6 @@ export const AppDataSource = new DataSource({
   password: process.env.DB_PASSWORD ?? 'postgres',
   database: process.env.DB_NAME ?? 'weather_service',
   entities: [join(__dirname, '**', '*.entity.{ts,js}')],
-  migrations: [join(__dirname, '..', 'migrations', '*.{ts,js}')],
+  migrations: [join(__dirname, 'migrations', '*.js')],
   synchronize: false,
 });
