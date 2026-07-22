@@ -111,6 +111,11 @@ export class OpenMeteoClient {
       });
 
       const d = data.daily;
+      if (!d?.time) {
+        const reason = (data as { reason?: string }).reason ?? 'missing daily data';
+        this.logger.error(`[forecast] unexpected API response lat=${latitude} lon=${longitude} reason="${reason}"`);
+        throw new ForecastServiceError(reason);
+      }
       const records = d.time.map((date: string, i: number) => ({
         date,
         temperatureMax: d.temperature_2m_max[i] ?? 0,

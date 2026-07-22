@@ -17,12 +17,17 @@ export class LocationService {
 
   async resolveCity(city: string): Promise<Location> {
     const trimmed = city.trim();
+    // Normalise to the API-cased name for the DB key so "london" and "London"
+    // both hit the same row. The geocoder returns the canonical casing; we
+    // store that and look up by lowercased input via LOWER().
+    const trimmedLower = trimmed.toLowerCase();
     this.logger.log(`[resolveCity] looking up city="${trimmed}"`);
 
     try {
-      const existing = await this.locationRepo.findOne({
-        where: { cityName: trimmed },
-      });
+      const existing = await this.locationRepo
+        .createQueryBuilder('l')
+        .where('LOWER(l."cityName") = :name', { name: trimmedLower })
+        .getOne();
 
       if (existing) {
         this.logger.log(`[resolveCity] cache hit city="${trimmed}" id=${existing.id}`);

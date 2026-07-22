@@ -63,11 +63,15 @@ export class ActivityService {
   ) {
     const activities = ['skiing', 'surfing', 'outdoorSightseeing', 'indoorSightseeing'] as const;
 
-    return activities.map((activity) => {
-      const best = days.reduce((prev, curr) =>
-        curr.scores[activity] > prev.scores[activity] ? curr : prev,
-      );
-      return { activity, date: best.date, score: best.scores[activity] };
-    });
+    const best = days.reduce<Record<string, { date: string; score: number }>>((acc, day) => {
+      for (const activity of activities) {
+        if (!acc[activity] || day.scores[activity] > acc[activity].score) {
+          acc[activity] = { date: day.date, score: day.scores[activity] };
+        }
+      }
+      return acc;
+    }, {});
+
+    return activities.map((activity) => ({ activity, ...best[activity] }));
   }
 }

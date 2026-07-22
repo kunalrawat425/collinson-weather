@@ -5,8 +5,13 @@ import { LocationService } from './location.service';
 import { Location } from './location.entity';
 import { OpenMeteoClient } from '../common/open-meteo.client';
 
+const mockQb = {
+  where: jest.fn().mockReturnThis(),
+  getOne: jest.fn(),
+};
+
 const mockRepo = {
-  findOne: jest.fn(),
+  createQueryBuilder: jest.fn(() => mockQb),
   create: jest.fn(),
   save: jest.fn(),
 };
@@ -32,14 +37,14 @@ describe('LocationService', () => {
 
   it('returns existing location from DB without geocoding', async () => {
     const loc = { id: 1, cityName: 'London', latitude: 51.5, longitude: -0.1 };
-    mockRepo.findOne.mockResolvedValue(loc);
+    mockQb.getOne.mockResolvedValue(loc);
     const result = await service.resolveCity('London');
     expect(result).toBe(loc);
     expect(mockOpenMeteo.geocode).not.toHaveBeenCalled();
   });
 
   it('geocodes and persists new city', async () => {
-    mockRepo.findOne.mockResolvedValue(null);
+    mockQb.getOne.mockResolvedValue(null);
     mockOpenMeteo.geocode.mockResolvedValue({
       name: 'Paris',
       latitude: 48.85,
@@ -56,7 +61,7 @@ describe('LocationService', () => {
   });
 
   it('throws NotFoundException for unknown city', async () => {
-    mockRepo.findOne.mockResolvedValue(null);
+    mockQb.getOne.mockResolvedValue(null);
     mockOpenMeteo.geocode.mockResolvedValue(null);
 
     await expect(service.resolveCity('Atlantis')).rejects.toThrow(

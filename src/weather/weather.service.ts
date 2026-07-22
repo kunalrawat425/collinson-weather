@@ -140,12 +140,12 @@ export class WeatherService {
     );
 
     try {
-      for (const forecast of forecasts) {
-        await this.weatherRepo
-          .createQueryBuilder()
-          .insert()
-          .into(WeatherRecord)
-          .values({
+      await this.weatherRepo
+        .createQueryBuilder()
+        .insert()
+        .into(WeatherRecord)
+        .values(
+          forecasts.map((forecast) => ({
             location: { id: location.id },
             forecastDate: forecast.date,
             temperatureMax: forecast.temperatureMax,
@@ -155,26 +155,26 @@ export class WeatherService {
             windSpeedMax: forecast.windSpeedMax,
             uvIndexMax: forecast.uvIndexMax,
             weatherCode: forecast.weatherCode,
-          })
-          .orUpdate(
-            [
-              'temperature_max',
-              'temperature_min',
-              'precipitation_sum',
-              'snowfall_sum',
-              'wind_speed_max',
-              'uv_index_max',
-              'weather_code',
-              'fetched_at',
-            ],
-            ['location_id', 'forecast_date'],
-          )
-          .execute();
+          })),
+        )
+        .orUpdate(
+          [
+            'temperature_max',
+            'temperature_min',
+            'precipitation_sum',
+            'snowfall_sum',
+            'wind_speed_max',
+            'uv_index_max',
+            'weather_code',
+            'fetched_at',
+          ],
+          ['location_id', 'forecast_date'],
+        )
+        .execute();
 
-        this.logger.debug(
-          `[fetchAndUpsert] upserted date=${forecast.date} city="${location.cityName}"`,
-        );
-      }
+      this.logger.debug(
+        `[fetchAndUpsert] bulk upserted ${forecasts.length} records city="${location.cityName}"`,
+      );
     } catch (err) {
       this.logger.error(
         `[fetchAndUpsert] DB upsert failed city="${location.cityName}"`,
@@ -189,13 +189,12 @@ export class WeatherService {
   }
 
   private buildDateRange(from: string, days: number): string[] {
-    const dates: string[] = [];
-    const base = new Date(from);
-    for (let i = 0; i < days; i++) {
-      const d = new Date(base);
-      d.setDate(d.getDate() + i);
-      dates.push(d.toISOString().split('T')[0]);
-    }
-    return dates;
+    // Pure string arithmetic avoids local-time getDate/setDate shifting dates
+    // in west-of-UTC server timezones.
+    const [y, m, d] = from.split('-').map(Number);
+    return Array.from({ length: days }, (_, i) => {
+      const dt = new Date(Date.UTC(y, m - 1, d + i));
+      return dt.toISOString().split('T')[0];
+    });
   }
 }

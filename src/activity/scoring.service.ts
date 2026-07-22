@@ -83,7 +83,7 @@ export class ScoringService {
 
     // UV not scorching
     if (r.uvIndexMax >= 3 && r.uvIndexMax <= 6) score += 20;
-    else if (r.uvIndexMax < 3 || r.uvIndexMax <= 8) score += 10;
+    else if (r.uvIndexMax > 6 && r.uvIndexMax <= 8) score += 10;
 
     // Clear/partly cloudy
     if (CLEAR_CODES.has(r.weatherCode)) score += 20;
