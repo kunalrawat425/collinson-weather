@@ -32,6 +32,7 @@ import { ActivityModule } from './activity/activity.module';
       driver: ApolloDriver,
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
       sortSchema: true,
+      csrfPrevention: false, // backend API — no browser sessions, no CSRF risk
     }),
     LocationModule,
     WeatherModule,
