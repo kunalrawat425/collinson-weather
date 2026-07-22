@@ -6,6 +6,50 @@ Built as a take-home exercise. The focus was on the data strategy, scoring logic
 
 ---
 
+## How I worked
+
+### Thought process (unpolished)
+
+The first question was: **how do you persist weather data without calling the API on every request, while keeping it fresh?**
+
+I considered two approaches before committing:
+
+**Option 1 — ETL pipeline**
+Pre-provision data for a fixed set of served cities. A scheduled job runs on Open-Meteo's update cadence and pushes fresh data into the DB. The API layer only ever reads from the DB — zero latency on requests.
+
+_Why I didn't go with this:_ ETL adds operational overhead — you need to know which cities to serve upfront, manage the pipeline lifecycle, handle failures between pipeline runs, and the system isn't self-serve. A user querying a new city would get nothing until the next ETL cycle. For an exercise with unknown city inputs, this felt like over-engineering the wrong layer.
+
+**Option 2 — Read-through cache with per-record staleness (what I built)**
+Check the DB first. If records are fresh enough, return them. If any are missing or stale, fetch only what's needed from Open-Meteo, upsert, and return.
+
+_Trade-off I accepted:_ The first request for a new city will be slower — it has to geocode and fetch before responding (~1–1.5s). All subsequent requests are DB reads (~50ms). I think this is the right call for a self-serve API: it scales to any city automatically, and the latency hit is one-time per city, not per user.
+
+_Staleness concern:_ Read-through can serve stale data if the threshold is too high, or hammer the API if too low. I set it to 1 hour, matching Open-Meteo's update cadence. The per-record check (not per-city) means I only re-fetch the specific dates that have aged out — if day 3 of a 7-day window is stale, I fetch 3 days from Open-Meteo, not 7.
+
+### Decisions made along the way
+
+- **Exact city name matching** — Open-Meteo geocoding returns fuzzy results. I considered accepting the best match but decided against it: silently mapping "Londoon" to London feels wrong for an API. Better to fail loudly with a clear error. Logged as `city_not_found` in production.
+
+- **Scoring design** — Finalized each scorer as a pure function (0–100) with additive point bands rather than a weighted formula. Point bands are more readable and easier to tune. Each scorer is unit-tested in isolation with edge-case inputs.
+
+- **Variable days** — Originally hardcoded to 7. Changed to a query parameter after realising there's no reason to lock it — the API and DB both support any window. Capped at 16 (Open-Meteo free tier limit).
+
+- **Indoor sightseeing floor** — I almost made indoor score 0 on a clear day. Then I thought: you'd go to a museum on a sunny day too. Floor of 30 felt honest.
+
+- **Surfing without wave data** — Open-Meteo free tier has no wave height. I could have scored surfing 0 always (honest but useless) or used a proxy (useful but imperfect). I used wind speed as a proxy for offshore wind conditions and documented the assumption clearly. This is the right call for an exercise — a production version would integrate a marine API.
+
+- **TypeORM over Prisma** — NestJS DI integrates cleanly with TypeORM, and I needed `ON CONFLICT DO UPDATE` for the upsert. TypeORM's `createQueryBuilder` makes this straightforward. Prisma would have required a raw query for the same upsert.
+
+### What I'd do differently with more time
+
+- Replace wind proxy for surfing with a marine forecast API (Stormglass or similar)
+- Add a proper TTL configuration (env var for `STALE_THRESHOLD_HOURS`)
+- E2E test suite hitting a real test database
+- Rate limiting on the GraphQL endpoint
+- Request ID propagation through all log lines for correlation
+
+---
+
 ## Stack
 
 | Layer | Technology |
