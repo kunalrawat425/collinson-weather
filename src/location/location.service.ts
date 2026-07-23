@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Location } from './location.entity';
 import { OpenMeteoClient } from '../common/open-meteo.client';
-import { ThirdPartyServiceError } from '../common/errors';
+import { ThirdPartyServiceError, errorStack } from '../common/errors';
 
 @Injectable()
 export class LocationService {
@@ -63,7 +63,7 @@ export class LocationService {
       if (err instanceof NotFoundException || err instanceof ThirdPartyServiceError) throw err;
       this.logger.error(
         `[resolveCity] DB error city="${trimmed}"`,
-        err instanceof Error ? err.stack : String(err),
+        errorStack(err),
       );
       throw new InternalServerErrorException('Location service unavailable');
     }

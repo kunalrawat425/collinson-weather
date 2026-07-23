@@ -1,17 +1,48 @@
 import { Injectable } from '@nestjs/common';
 import { WeatherRecord } from '../weather/weather-record.entity';
+import { CLEAR_CODES, RAIN_CODES, SNOW_CODES } from '../common/errors';
+import { ActivityType } from './activity.types';
 
-export interface ActivityScores {
-  skiing: number;
-  surfing: number;
-  outdoorSightseeing: number;
-  indoorSightseeing: number;
-}
+export type ActivityScores = Record<ActivityType, number>;
 
-// WMO weather code groups
-const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
-const CLEAR_CODES = new Set([0, 1, 2]);
-const RAIN_CODES = new Set([51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99]);
+const SKIING = {
+  SNOWFALL_HIGH_CM: 5,
+  SNOWFALL_LOW_CM: 1,
+  TEMP_FREEZE_C: 0,
+  TEMP_COLD_C: 2,
+  WIND_SAFE_KMH: 40,
+  WIND_MARGINAL_KMH: 60,
+} as const;
+
+const SURFING = {
+  WIND_IDEAL_MIN_KMH: 15,
+  WIND_IDEAL_MAX_KMH: 30,
+  WIND_ACCEPTABLE_MIN_KMH: 10,
+  WIND_ACCEPTABLE_MAX_KMH: 40,
+  PRECIP_DRY_MM: 2,
+  PRECIP_DAMP_MM: 5,
+  TEMP_WARM_C: 20,
+  TEMP_COOL_C: 15,
+} as const;
+
+const OUTDOOR = {
+  PRECIP_DRY_MM: 1,
+  PRECIP_LIGHT_MM: 3,
+  TEMP_IDEAL_MIN_C: 15,
+  TEMP_IDEAL_MAX_C: 25,
+  TEMP_OK_MIN_C: 10,
+  TEMP_OK_MAX_C: 30,
+  UV_PLEASANT_MIN: 3,
+  UV_PLEASANT_MAX: 6,
+  UV_OK_MAX: 8,
+} as const;
+
+const INDOOR = {
+  FLOOR_SCORE: 30,
+  PRECIP_HEAVY_MM: 10,
+  PRECIP_MODERATE_MM: 5,
+  PRECIP_LIGHT_MM: 2,
+} as const;
 
 function clamp(value: number): number {
   return Math.min(100, Math.max(0, Math.round(value)));
@@ -21,94 +52,86 @@ function clamp(value: number): number {
 export class ScoringService {
   scoreAll(record: WeatherRecord): ActivityScores {
     return {
-      skiing: this.scoreSkiing(record),
-      surfing: this.scoreSurfing(record),
-      outdoorSightseeing: this.scoreOutdoorSightseeing(record),
-      indoorSightseeing: this.scoreIndoorSightseeing(record),
+      [ActivityType.Skiing]: this.scoreSkiing(record),
+      [ActivityType.Surfing]: this.scoreSurfing(record),
+      [ActivityType.OutdoorSightseeing]: this.scoreOutdoorSightseeing(record),
+      [ActivityType.IndoorSightseeing]: this.scoreIndoorSightseeing(record),
     };
   }
 
-  scoreSkiing(r: WeatherRecord): number {
-    let score = 0;
-    // Snow on the ground / falling — primary signal
-    if (r.snowfallSum >= 5) score += 40;
-    else if (r.snowfallSum >= 1) score += 20;
-
-    // Cold enough for snow to hold
-    if (r.temperatureMax <= 0) score += 20;
-    else if (r.temperatureMax <= 2) score += 10;
-
-    // Not too windy
-    if (r.windSpeedMax < 40) score += 20;
-    else if (r.windSpeedMax < 60) score += 10;
-
-    // Weather code confirms snow
-    if (SNOW_CODES.has(r.weatherCode)) score += 20;
-
-    return clamp(score);
-  }
-
-  scoreSurfing(r: WeatherRecord): number {
-    // Assumption: no wave height in Open-Meteo free tier.
-    // Wind speed used as proxy — 15-30 km/h = ideal offshore wind.
+  scoreSkiing(record: WeatherRecord): number {
     let score = 0;
 
-    if (r.windSpeedMax >= 15 && r.windSpeedMax <= 30) score += 40;
-    else if (r.windSpeedMax > 10 && r.windSpeedMax < 40) score += 20;
+    if (record.snowfallSum >= SKIING.SNOWFALL_HIGH_CM) score += 40;
+    else if (record.snowfallSum >= SKIING.SNOWFALL_LOW_CM) score += 20;
 
-    // Dry enough to be on the beach
-    if (r.precipitationSum < 2) score += 20;
-    else if (r.precipitationSum < 5) score += 10;
+    if (record.temperatureMax <= SKIING.TEMP_FREEZE_C) score += 20;
+    else if (record.temperatureMax <= SKIING.TEMP_COLD_C) score += 10;
 
-    // Warm enough to surf
-    if (r.temperatureMax >= 20) score += 20;
-    else if (r.temperatureMax >= 15) score += 10;
+    if (record.windSpeedMax < SKIING.WIND_SAFE_KMH) score += 20;
+    else if (record.windSpeedMax < SKIING.WIND_MARGINAL_KMH) score += 10;
 
-    // Clear skies
-    if (CLEAR_CODES.has(r.weatherCode)) score += 20;
+    if (SNOW_CODES.has(record.weatherCode)) score += 20;
 
     return clamp(score);
   }
 
-  scoreOutdoorSightseeing(r: WeatherRecord): number {
+  scoreSurfing(record: WeatherRecord): number {
+    // No wave height in Open-Meteo free tier — wind speed used as proxy.
     let score = 0;
 
-    // No rain
-    if (r.precipitationSum < 1) score += 30;
-    else if (r.precipitationSum < 3) score += 15;
+    const { windSpeedMax, precipitationSum, temperatureMax, weatherCode } = record;
 
-    // Pleasant temperature
-    if (r.temperatureMax >= 15 && r.temperatureMax <= 25) score += 30;
-    else if (r.temperatureMax >= 10 && r.temperatureMax <= 30) score += 15;
+    if (windSpeedMax >= SURFING.WIND_IDEAL_MIN_KMH && windSpeedMax <= SURFING.WIND_IDEAL_MAX_KMH) score += 40;
+    else if (windSpeedMax > SURFING.WIND_ACCEPTABLE_MIN_KMH && windSpeedMax < SURFING.WIND_ACCEPTABLE_MAX_KMH) score += 20;
 
-    // UV not scorching
-    if (r.uvIndexMax >= 3 && r.uvIndexMax <= 6) score += 20;
-    else if (r.uvIndexMax > 6 && r.uvIndexMax <= 8) score += 10;
+    if (precipitationSum < SURFING.PRECIP_DRY_MM) score += 20;
+    else if (precipitationSum < SURFING.PRECIP_DAMP_MM) score += 10;
 
-    // Clear/partly cloudy
-    if (CLEAR_CODES.has(r.weatherCode)) score += 20;
+    if (temperatureMax >= SURFING.TEMP_WARM_C) score += 20;
+    else if (temperatureMax >= SURFING.TEMP_COOL_C) score += 10;
+
+    if (CLEAR_CODES.has(weatherCode)) score += 20;
 
     return clamp(score);
   }
 
-  scoreIndoorSightseeing(r: WeatherRecord): number {
-    // Floor of 30 — cultural activities are always viable
-    let score = 30;
+  scoreOutdoorSightseeing(record: WeatherRecord): number {
+    let score = 0;
 
-    // Bad weather pushes people indoors
-    if (r.precipitationSum >= 10) score += 40;
-    else if (r.precipitationSum >= 5) score += 25;
-    else if (r.precipitationSum >= 2) score += 10;
+    const { precipitationSum, temperatureMax, uvIndexMax, weatherCode } = record;
 
-    if (RAIN_CODES.has(r.weatherCode) || SNOW_CODES.has(r.weatherCode)) {
-      score += 30;
-    }
+    if (precipitationSum < OUTDOOR.PRECIP_DRY_MM) score += 30;
+    else if (precipitationSum < OUTDOOR.PRECIP_LIGHT_MM) score += 15;
+
+    if (temperatureMax >= OUTDOOR.TEMP_IDEAL_MIN_C && temperatureMax <= OUTDOOR.TEMP_IDEAL_MAX_C) score += 30;
+    else if (temperatureMax >= OUTDOOR.TEMP_OK_MIN_C && temperatureMax <= OUTDOOR.TEMP_OK_MAX_C) score += 15;
+
+    if (uvIndexMax >= OUTDOOR.UV_PLEASANT_MIN && uvIndexMax <= OUTDOOR.UV_PLEASANT_MAX) score += 20;
+    else if (uvIndexMax > OUTDOOR.UV_PLEASANT_MAX && uvIndexMax <= OUTDOOR.UV_OK_MAX) score += 10;
+
+    if (CLEAR_CODES.has(weatherCode)) score += 20;
 
     return clamp(score);
   }
 
-  rankActivities(scores: ActivityScores): string[] {
-    return (Object.entries(scores) as [keyof ActivityScores, number][])
+  scoreIndoorSightseeing(record: WeatherRecord): number {
+    // Floor of 30 — cultural activities are always viable regardless of weather.
+    let score = INDOOR.FLOOR_SCORE;
+
+    const { precipitationSum, weatherCode } = record;
+
+    if (precipitationSum >= INDOOR.PRECIP_HEAVY_MM) score += 40;
+    else if (precipitationSum >= INDOOR.PRECIP_MODERATE_MM) score += 25;
+    else if (precipitationSum >= INDOOR.PRECIP_LIGHT_MM) score += 10;
+
+    if (RAIN_CODES.has(weatherCode) || SNOW_CODES.has(weatherCode)) score += 30;
+
+    return clamp(score);
+  }
+
+  rankActivities(scores: ActivityScores): ActivityType[] {
+    return (Object.entries(scores) as [ActivityType, number][])
       .sort(([, a], [, b]) => b - a)
       .map(([activity]) => activity);
   }

@@ -110,21 +110,21 @@ export class OpenMeteoClient {
         },
       });
 
-      const d = data.daily;
-      if (!d?.time) {
+      const daily = data.daily;
+      if (!daily?.time) {
         const reason = (data as { reason?: string }).reason ?? 'missing daily data';
         this.logger.error(`[forecast] unexpected API response lat=${latitude} lon=${longitude} reason="${reason}"`);
         throw new ForecastServiceError(reason);
       }
-      const records = d.time.map((date: string, i: number) => ({
+      const records = daily.time.map((date: string, i: number) => ({
         date,
-        temperatureMax: d.temperature_2m_max[i] ?? 0,
-        temperatureMin: d.temperature_2m_min[i] ?? 0,
-        precipitationSum: d.precipitation_sum[i] ?? 0,
-        snowfallSum: d.snowfall_sum[i] ?? 0,
-        windSpeedMax: d.wind_speed_10m_max[i] ?? 0,
-        uvIndexMax: d.uv_index_max[i] ?? 0,
-        weatherCode: d.weather_code[i] ?? 0,
+        temperatureMax: daily.temperature_2m_max[i] ?? 0,
+        temperatureMin: daily.temperature_2m_min[i] ?? 0,
+        precipitationSum: daily.precipitation_sum[i] ?? 0,
+        snowfallSum: daily.snowfall_sum[i] ?? 0,
+        windSpeedMax: daily.wind_speed_10m_max[i] ?? 0,
+        uvIndexMax: daily.uv_index_max[i] ?? 0,
+        weatherCode: daily.weather_code[i] ?? 0,
       }));
 
       this.logger.log(`[forecast] received ${records.length} days lat=${latitude} lon=${longitude}`);

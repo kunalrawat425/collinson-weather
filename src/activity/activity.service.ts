@@ -1,9 +1,9 @@
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { LocationService } from '../location/location.service';
 import { WeatherService } from '../weather/weather.service';
-import { ScoringService } from './scoring.service';
+import { ScoringService, ActivityScores } from './scoring.service';
 import { ActivityForecastResult } from './dto/activity-forecast.type';
-import { ThirdPartyServiceError } from '../common/errors';
+import { ActivityType, ALL_ACTIVITIES } from './activity.types';
 
 @Injectable()
 export class ActivityService {
@@ -19,7 +19,6 @@ export class ActivityService {
     this.logger.log(`[getForecast] city="${city}" days=${forecastDays}`);
 
     const location = await this.locationService.resolveCity(city);
-
     const records = await this.weatherService.getRecordsForLocation(location, forecastDays);
 
     if (!records.length) {
@@ -35,7 +34,7 @@ export class ActivityService {
         const scores = this.scoringService.scoreAll(record);
         const ranking = this.scoringService.rankActivities(scores);
         this.logger.debug(
-          `[score] date=${record.forecastDate} skiing=${scores.skiing} surfing=${scores.surfing} outdoor=${scores.outdoorSightseeing} indoor=${scores.indoorSightseeing} top=${ranking[0]}`,
+          `[score] date=${record.forecastDate} skiing=${scores[ActivityType.Skiing]} surfing=${scores[ActivityType.Surfing]} outdoor=${scores[ActivityType.OutdoorSightseeing]} indoor=${scores[ActivityType.IndoorSightseeing]} top=${ranking[0]}`,
         );
         return { date: record.forecastDate, scores, ranking };
       });
@@ -55,16 +54,9 @@ export class ActivityService {
     };
   }
 
-  private computeBestDays(
-    days: Array<{
-      date: string;
-      scores: ReturnType<ScoringService['scoreAll']>;
-    }>,
-  ) {
-    const activities = ['skiing', 'surfing', 'outdoorSightseeing', 'indoorSightseeing'] as const;
-
+  private computeBestDays(days: Array<{ date: string; scores: ActivityScores }>) {
     const best = days.reduce<Record<string, { date: string; score: number }>>((acc, day) => {
-      for (const activity of activities) {
+      for (const activity of ALL_ACTIVITIES) {
         if (!acc[activity] || day.scores[activity] > acc[activity].score) {
           acc[activity] = { date: day.date, score: day.scores[activity] };
         }
@@ -72,6 +64,6 @@ export class ActivityService {
       return acc;
     }, {});
 
-    return activities.map((activity) => ({ activity, ...best[activity] }));
+    return ALL_ACTIVITIES.map((activity) => ({ activity, ...best[activity] }));
   }
 }
