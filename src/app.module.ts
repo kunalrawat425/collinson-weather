@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
+import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { join } from 'path';
 import { LocationModule } from './location/location.module';
 import { WeatherModule } from './weather/weather.module';
@@ -34,7 +35,8 @@ import { ActivityModule } from './activity/activity.module';
       sortSchema: true,
       csrfPrevention: false,
       introspection: true,
-      playground: true,
+      playground: false,  // disable NestJS auto-plugin — we register our own below
+      plugins: [ApolloServerPluginLandingPageLocalDefault({ embed: true })],
     }),
     LocationModule,
     WeatherModule,

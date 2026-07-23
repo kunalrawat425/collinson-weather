@@ -3,7 +3,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# Use node directly to bypass any shell proxies (rtk etc.)
+# Run unit tests (all mocked, no DB required) — fails build if any test breaks
+RUN node node_modules/.bin/jest
+# Compile TypeScript
 RUN node node_modules/typescript/bin/tsc -p tsconfig.build.json
 
 FROM node:20-alpine AS production
