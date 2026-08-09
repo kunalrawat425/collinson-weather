@@ -1,5 +1,6 @@
 import { ScoringService } from './scoring.service';
 import { WeatherRecord } from '../weather/weather-record.entity';
+import { Location } from '../location/location.entity';
 
 const makeRecord = (overrides: Partial<WeatherRecord>): WeatherRecord => ({
   id: 1,
@@ -12,7 +13,7 @@ const makeRecord = (overrides: Partial<WeatherRecord>): WeatherRecord => ({
   uvIndexMax: 4,
   weatherCode: 1,
   fetchedAt: new Date(),
-  location: null as any,
+  location: null as unknown as Location,
   ...overrides,
 });
 
@@ -121,7 +122,12 @@ describe('ScoringService', () => {
 
   describe('rankActivities', () => {
     it('sorts by score descending', () => {
-      const scores = { skiing: 80, surfing: 40, outdoorSightseeing: 90, indoorSightseeing: 30 };
+      const scores = {
+        skiing: 80,
+        surfing: 40,
+        outdoorSightseeing: 90,
+        indoorSightseeing: 30,
+      };
       const ranking = service.rankActivities(scores);
       expect(ranking[0]).toBe('outdoorSightseeing');
       expect(ranking[1]).toBe('skiing');

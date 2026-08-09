@@ -1,5 +1,11 @@
-import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
-import { GqlArgumentsHost, GqlContextType, GqlExceptionFilter } from '@nestjs/graphql';
+import {
+  ArgumentsHost,
+  Catch,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
+import { GqlContextType, GqlExceptionFilter } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
 import { Response } from 'express';
 import { ThirdPartyServiceError } from './errors';
@@ -38,26 +44,39 @@ export class GlobalExceptionFilter implements GqlExceptionFilter {
 
     if (exception instanceof ThirdPartyServiceError) {
       const body = exception.getResponse() as Record<string, unknown>;
+      const service = String(body.service);
+      const message = String(body.message);
       this.logger.error(
-        `[third_party_failure] service="${body.service}" status=${exception.getStatus()} message="${body.message}"`,
+        `[third_party_failure] service="${service}" status=${exception.getStatus()} message="${message}"`,
         exception.stack,
       );
-      throw new GraphQLError(String(body.message), {
-        extensions: { code: 'THIRD_PARTY_ERROR', status: exception.getStatus(), service: body.service },
+      throw new GraphQLError(message, {
+        extensions: {
+          code: 'THIRD_PARTY_ERROR',
+          status: exception.getStatus(),
+          service: body.service,
+        },
       });
     }
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const response = exception.getResponse();
-      const message =
+      const rawMessage =
         typeof response === 'object' && response !== null
           ? ((response as Record<string, unknown>).message ?? exception.message)
           : exception.message;
-      const msg = Array.isArray(message) ? message.join(', ') : String(message);
+      const msg = Array.isArray(rawMessage)
+        ? (rawMessage as unknown[]).map((v) => String(v)).join(', ')
+        : typeof rawMessage === 'string'
+          ? rawMessage
+          : exception.message;
 
       if (status >= 500) {
-        this.logger.error(`[http_exception] status=${status} message="${msg}"`, exception.stack);
+        this.logger.error(
+          `[http_exception] status=${status} message="${msg}"`,
+          exception.stack,
+        );
       } else {
         this.logger.warn(`[http_exception] status=${status} message="${msg}"`);
       }
@@ -67,7 +86,8 @@ export class GlobalExceptionFilter implements GqlExceptionFilter {
       });
     }
 
-    const msg = exception instanceof Error ? exception.message : String(exception);
+    const msg =
+      exception instanceof Error ? exception.message : String(exception);
     this.logger.error(
       `[unhandled_exception] ${msg}`,
       exception instanceof Error ? exception.stack : undefined,

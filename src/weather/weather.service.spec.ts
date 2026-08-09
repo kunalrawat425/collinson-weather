@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { WeatherService } from './weather.service';
 import { WeatherRecord } from './weather-record.entity';
+import { Location } from '../location/location.entity';
 import { OpenMeteoClient } from '../common/open-meteo.client';
 
 const freshRecord = (date: string): WeatherRecord => ({
@@ -15,7 +16,7 @@ const freshRecord = (date: string): WeatherRecord => ({
   uvIndexMax: 3,
   weatherCode: 1,
   fetchedAt: new Date(),
-  location: null as any,
+  location: null as unknown as Location,
 });
 
 const mockQueryBuilder = {
@@ -60,7 +61,12 @@ describe('WeatherService', () => {
 
     mockRepo.find.mockResolvedValue(records);
 
-    const location = { id: 1, cityName: 'London', latitude: 51.5, longitude: -0.1 } as any;
+    const location = {
+      id: 1,
+      cityName: 'London',
+      latitude: 51.5,
+      longitude: -0.1,
+    } as Location;
     const result = await service.getRecordsForLocation(location, 7);
 
     expect(result).toHaveLength(7);
@@ -89,7 +95,12 @@ describe('WeatherService', () => {
       })),
     );
 
-    const location = { id: 1, cityName: 'London', latitude: 51.5, longitude: -0.1 } as any;
+    const location = {
+      id: 1,
+      cityName: 'London',
+      latitude: 51.5,
+      longitude: -0.1,
+    } as Location;
     const result = await service.getRecordsForLocation(location, 7);
 
     expect(mockOpenMeteo.fetchForecast).toHaveBeenCalledWith(51.5, -0.1, 7);
@@ -119,7 +130,12 @@ describe('WeatherService', () => {
       })),
     );
 
-    const location = { id: 1, cityName: 'London', latitude: 51.5, longitude: -0.1 } as any;
+    const location = {
+      id: 1,
+      cityName: 'London',
+      latitude: 51.5,
+      longitude: -0.1,
+    } as Location;
     await service.getRecordsForLocation(location, 16);
 
     expect(mockOpenMeteo.fetchForecast).toHaveBeenCalledWith(51.5, -0.1, 16);

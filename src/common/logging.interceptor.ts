@@ -15,18 +15,18 @@ export class LoggingInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const gqlCtx = GqlExecutionContext.create(context);
-    const info = gqlCtx.getInfo();
-    const args = gqlCtx.getArgs();
+    const info = gqlCtx.getInfo<{ fieldName: string }>();
+    const args = gqlCtx.getArgs<Record<string, unknown>>();
     const operationName = info?.fieldName ?? 'unknown';
     const start = Date.now();
 
-    this.logger.log(
-      `→ ${operationName} args=${JSON.stringify(args)}`,
-    );
+    this.logger.log(`→ ${operationName} args=${JSON.stringify(args)}`);
 
     return next.handle().pipe(
       tap(() => {
-        this.logger.log(`← ${operationName} completed in ${Date.now() - start}ms`);
+        this.logger.log(
+          `← ${operationName} completed in ${Date.now() - start}ms`,
+        );
       }),
       catchError((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);

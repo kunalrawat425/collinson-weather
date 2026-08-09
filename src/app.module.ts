@@ -35,7 +35,7 @@ import { ActivityModule } from './activity/activity.module';
       sortSchema: true,
       csrfPrevention: false,
       introspection: true,
-      playground: false,  // disable NestJS auto-plugin — we register our own below
+      playground: false, // disable NestJS auto-plugin — we register our own below
       plugins: [ApolloServerPluginLandingPageLocalDefault({ embed: true })],
     }),
     LocationModule,

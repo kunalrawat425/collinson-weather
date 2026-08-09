@@ -80,10 +80,19 @@ export class ScoringService {
     // No wave height in Open-Meteo free tier — wind speed used as proxy.
     let score = 0;
 
-    const { windSpeedMax, precipitationSum, temperatureMax, weatherCode } = record;
+    const { windSpeedMax, precipitationSum, temperatureMax, weatherCode } =
+      record;
 
-    if (windSpeedMax >= SURFING.WIND_IDEAL_MIN_KMH && windSpeedMax <= SURFING.WIND_IDEAL_MAX_KMH) score += 40;
-    else if (windSpeedMax > SURFING.WIND_ACCEPTABLE_MIN_KMH && windSpeedMax < SURFING.WIND_ACCEPTABLE_MAX_KMH) score += 20;
+    if (
+      windSpeedMax >= SURFING.WIND_IDEAL_MIN_KMH &&
+      windSpeedMax <= SURFING.WIND_IDEAL_MAX_KMH
+    )
+      score += 40;
+    else if (
+      windSpeedMax > SURFING.WIND_ACCEPTABLE_MIN_KMH &&
+      windSpeedMax < SURFING.WIND_ACCEPTABLE_MAX_KMH
+    )
+      score += 20;
 
     if (precipitationSum < SURFING.PRECIP_DRY_MM) score += 20;
     else if (precipitationSum < SURFING.PRECIP_DAMP_MM) score += 10;
@@ -99,16 +108,33 @@ export class ScoringService {
   scoreOutdoorSightseeing(record: WeatherRecord): number {
     let score = 0;
 
-    const { precipitationSum, temperatureMax, uvIndexMax, weatherCode } = record;
+    const { precipitationSum, temperatureMax, uvIndexMax, weatherCode } =
+      record;
 
     if (precipitationSum < OUTDOOR.PRECIP_DRY_MM) score += 30;
     else if (precipitationSum < OUTDOOR.PRECIP_LIGHT_MM) score += 15;
 
-    if (temperatureMax >= OUTDOOR.TEMP_IDEAL_MIN_C && temperatureMax <= OUTDOOR.TEMP_IDEAL_MAX_C) score += 30;
-    else if (temperatureMax >= OUTDOOR.TEMP_OK_MIN_C && temperatureMax <= OUTDOOR.TEMP_OK_MAX_C) score += 15;
+    if (
+      temperatureMax >= OUTDOOR.TEMP_IDEAL_MIN_C &&
+      temperatureMax <= OUTDOOR.TEMP_IDEAL_MAX_C
+    )
+      score += 30;
+    else if (
+      temperatureMax >= OUTDOOR.TEMP_OK_MIN_C &&
+      temperatureMax <= OUTDOOR.TEMP_OK_MAX_C
+    )
+      score += 15;
 
-    if (uvIndexMax >= OUTDOOR.UV_PLEASANT_MIN && uvIndexMax <= OUTDOOR.UV_PLEASANT_MAX) score += 20;
-    else if (uvIndexMax > OUTDOOR.UV_PLEASANT_MAX && uvIndexMax <= OUTDOOR.UV_OK_MAX) score += 10;
+    if (
+      uvIndexMax >= OUTDOOR.UV_PLEASANT_MIN &&
+      uvIndexMax <= OUTDOOR.UV_PLEASANT_MAX
+    )
+      score += 20;
+    else if (
+      uvIndexMax > OUTDOOR.UV_PLEASANT_MAX &&
+      uvIndexMax <= OUTDOOR.UV_OK_MAX
+    )
+      score += 10;
 
     if (CLEAR_CODES.has(weatherCode)) score += 20;
 
@@ -131,8 +157,8 @@ export class ScoringService {
   }
 
   rankActivities(scores: ActivityScores): ActivityType[] {
-    return (Object.entries(scores) as [ActivityType, number][])
-      .sort(([, a], [, b]) => b - a)
-      .map(([activity]) => activity);
+    return (Object.keys(scores) as ActivityType[]).sort(
+      (a, b) => scores[b] - scores[a],
+    );
   }
 }

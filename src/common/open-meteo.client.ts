@@ -3,6 +3,33 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { GeocodingServiceError, ForecastServiceError } from './errors';
 
+interface GeocodingApiResult {
+  name: string;
+  latitude: number;
+  longitude: number;
+  country?: string;
+}
+
+interface GeocodingApiResponse {
+  results?: GeocodingApiResult[];
+}
+
+interface ForecastApiDaily {
+  time: string[];
+  temperature_2m_max: number[];
+  temperature_2m_min: number[];
+  precipitation_sum: number[];
+  snowfall_sum: number[];
+  wind_speed_10m_max: number[];
+  uv_index_max: number[];
+  weather_code: number[];
+}
+
+interface ForecastApiResponse {
+  daily?: ForecastApiDaily;
+  reason?: string;
+}
+
 export interface GeocodingResult {
   name: string;
   latitude: number;
@@ -47,16 +74,19 @@ export class OpenMeteoClient {
   async geocode(city: string): Promise<GeocodingResult | null> {
     this.logger.log(`[geocode] city="${city}"`);
     try {
-      const { data } = await this.geoClient.get('/search', {
-        params: { name: city, count: 1, language: 'en', format: 'json' },
-      });
+      const { data } = await this.geoClient.get<GeocodingApiResponse>(
+        '/search',
+        { params: { name: city, count: 1, language: 'en', format: 'json' } },
+      );
 
       if (!data.results?.length) {
-        this.logger.warn(`[geocode] city_not_found input="${city}" apiReturned=null`);
+        this.logger.warn(
+          `[geocode] city_not_found input="${city}" apiReturned=null`,
+        );
         return null;
       }
 
-      const result = data.results[0];
+      const result: GeocodingApiResult = data.results[0];
       const normalised = (s: string) => s.toLowerCase().trim();
 
       if (normalised(result.name) !== normalised(city)) {
@@ -67,7 +97,7 @@ export class OpenMeteoClient {
       }
 
       this.logger.log(
-        `[geocode] resolved city="${result.name}" lat=${result.latitude} lon=${result.longitude} country="${result.country}"`,
+        `[geocode] resolved city="${result.name}" lat=${result.latitude} lon=${result.longitude} country="${result.country ?? ''}"`,
       );
       return {
         name: result.name,
@@ -77,7 +107,10 @@ export class OpenMeteoClient {
       };
     } catch (err) {
       const reason = this.axiosReason(err);
-      this.logger.error(`[geocode] FAILED city="${city}" reason="${reason}"`, this.axiosStack(err));
+      this.logger.error(
+        `[geocode] FAILED city="${city}" reason="${reason}"`,
+        this.axiosStack(err),
+      );
       throw new GeocodingServiceError(reason, err);
     }
   }
@@ -89,31 +122,38 @@ export class OpenMeteoClient {
   ): Promise<DailyForecast[]> {
     // Open-Meteo free tier supports up to 16 days
     const forecastDays = Math.min(Math.max(1, days), 16);
-    this.logger.log(`[forecast] lat=${latitude} lon=${longitude} days=${forecastDays}`);
+    this.logger.log(
+      `[forecast] lat=${latitude} lon=${longitude} days=${forecastDays}`,
+    );
 
     try {
-      const { data } = await this.forecastClient.get('/forecast', {
-        params: {
-          latitude,
-          longitude,
-          daily: [
-            'temperature_2m_max',
-            'temperature_2m_min',
-            'precipitation_sum',
-            'snowfall_sum',
-            'wind_speed_10m_max',
-            'uv_index_max',
-            'weather_code',
-          ].join(','),
-          forecast_days: forecastDays,
-          timezone: 'auto',
+      const { data } = await this.forecastClient.get<ForecastApiResponse>(
+        '/forecast',
+        {
+          params: {
+            latitude,
+            longitude,
+            daily: [
+              'temperature_2m_max',
+              'temperature_2m_min',
+              'precipitation_sum',
+              'snowfall_sum',
+              'wind_speed_10m_max',
+              'uv_index_max',
+              'weather_code',
+            ].join(','),
+            forecast_days: forecastDays,
+            timezone: 'auto',
+          },
         },
-      });
+      );
 
       const daily = data.daily;
       if (!daily?.time) {
-        const reason = (data as { reason?: string }).reason ?? 'missing daily data';
-        this.logger.error(`[forecast] unexpected API response lat=${latitude} lon=${longitude} reason="${reason}"`);
+        const reason = data.reason ?? 'missing daily data';
+        this.logger.error(
+          `[forecast] unexpected API response lat=${latitude} lon=${longitude} reason="${reason}"`,
+        );
         throw new ForecastServiceError(reason);
       }
       const records = daily.time.map((date: string, i: number) => ({
@@ -127,7 +167,9 @@ export class OpenMeteoClient {
         weatherCode: daily.weather_code[i] ?? 0,
       }));
 
-      this.logger.log(`[forecast] received ${records.length} days lat=${latitude} lon=${longitude}`);
+      this.logger.log(
+        `[forecast] received ${records.length} days lat=${latitude} lon=${longitude}`,
+      );
       return records;
     } catch (err) {
       const reason = this.axiosReason(err);
@@ -141,9 +183,12 @@ export class OpenMeteoClient {
 
   private axiosReason(err: unknown): string {
     if (err instanceof AxiosError) {
-      if (err.code === 'ECONNABORTED') return `timeout after ${err.config?.timeout}ms`;
-      if (err.code === 'ENOTFOUND' || err.code === 'ECONNREFUSED') return `host unreachable (${err.code})`;
-      if (err.response) return `HTTP ${err.response.status} ${err.response.statusText}`;
+      if (err.code === 'ECONNABORTED')
+        return `timeout after ${err.config?.timeout}ms`;
+      if (err.code === 'ENOTFOUND' || err.code === 'ECONNREFUSED')
+        return `host unreachable (${err.code})`;
+      if (err.response)
+        return `HTTP ${err.response.status} ${err.response.statusText}`;
       return err.message;
     }
     return err instanceof Error ? err.message : String(err);

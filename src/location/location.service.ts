@@ -1,4 +1,9 @@
-import { Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Location } from './location.entity';
@@ -30,7 +35,9 @@ export class LocationService {
         .getOne();
 
       if (existing) {
-        this.logger.log(`[resolveCity] cache hit city="${trimmed}" id=${existing.id}`);
+        this.logger.log(
+          `[resolveCity] cache hit city="${trimmed}" id=${existing.id}`,
+        );
         return existing;
       }
 
@@ -40,7 +47,9 @@ export class LocationService {
       const geo = await this.openMeteo.geocode(trimmed);
 
       if (!geo) {
-        this.logger.warn(`[resolveCity] city_rejected city="${trimmed}" reason="no_exact_match"`);
+        this.logger.warn(
+          `[resolveCity] city_rejected city="${trimmed}" reason="no_exact_match"`,
+        );
         throw new NotFoundException(
           `City "${trimmed}" not found. Use an exact city name (e.g. "London", "Paris").`,
         );
@@ -57,10 +66,16 @@ export class LocationService {
       });
 
       const saved = await this.locationRepo.save(location);
-      this.logger.log(`[resolveCity] saved location id=${saved.id} city="${saved.cityName}"`);
+      this.logger.log(
+        `[resolveCity] saved location id=${saved.id} city="${saved.cityName}"`,
+      );
       return saved;
     } catch (err) {
-      if (err instanceof NotFoundException || err instanceof ThirdPartyServiceError) throw err;
+      if (
+        err instanceof NotFoundException ||
+        err instanceof ThirdPartyServiceError
+      )
+        throw err;
       this.logger.error(
         `[resolveCity] DB error city="${trimmed}"`,
         errorStack(err),

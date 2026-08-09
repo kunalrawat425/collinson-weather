@@ -7,7 +7,8 @@ export class ActivityResolver {
   constructor(private readonly activityService: ActivityService) {}
 
   @Query(() => ActivityForecastResult, {
-    description: 'Get N-day activity ranking forecast for a city (max 16 days, Open-Meteo free tier)',
+    description:
+      'Get N-day activity ranking forecast for a city (max 16 days, Open-Meteo free tier)',
   })
   async getActivityForecast(
     @Args('city', { description: 'Exact city name (e.g. "London")' })

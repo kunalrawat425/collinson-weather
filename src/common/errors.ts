@@ -7,7 +7,11 @@ export function errorStack(err: unknown): string | undefined {
 export class ThirdPartyServiceError extends HttpException {
   constructor(service: string, reason: string, cause?: unknown) {
     super(
-      { message: `${service} unavailable: ${reason}`, service, code: 'THIRD_PARTY_ERROR' },
+      {
+        message: `${service} unavailable: ${reason}`,
+        service,
+        code: 'THIRD_PARTY_ERROR',
+      },
       HttpStatus.BAD_GATEWAY,
       { cause: cause instanceof Error ? cause : undefined },
     );

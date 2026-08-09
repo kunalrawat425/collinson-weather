@@ -1,4 +1,8 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { LocationService } from '../location/location.service';
 import { WeatherService } from '../weather/weather.service';
 import { ScoringService, ActivityScores } from './scoring.service';
@@ -15,18 +19,30 @@ export class ActivityService {
     private readonly scoringService: ScoringService,
   ) {}
 
-  async getForecast(city: string, forecastDays: number = 7): Promise<ActivityForecastResult> {
+  async getForecast(
+    city: string,
+    forecastDays: number = 7,
+  ): Promise<ActivityForecastResult> {
     this.logger.log(`[getForecast] city="${city}" days=${forecastDays}`);
 
     const location = await this.locationService.resolveCity(city);
-    const records = await this.weatherService.getRecordsForLocation(location, forecastDays);
+    const records = await this.weatherService.getRecordsForLocation(
+      location,
+      forecastDays,
+    );
 
     if (!records.length) {
-      this.logger.warn(`[getForecast] no weather records returned city="${city}"`);
-      throw new InternalServerErrorException('No weather data available for this city');
+      this.logger.warn(
+        `[getForecast] no weather records returned city="${city}"`,
+      );
+      throw new InternalServerErrorException(
+        'No weather data available for this city',
+      );
     }
 
-    this.logger.log(`[getForecast] scoring ${records.length} days for city="${city}"`);
+    this.logger.log(
+      `[getForecast] scoring ${records.length} days for city="${city}"`,
+    );
 
     const days = records
       .sort((a, b) => a.forecastDate.localeCompare(b.forecastDate))
@@ -42,7 +58,9 @@ export class ActivityService {
     const bestDayPerActivity = this.computeBestDays(days);
 
     bestDayPerActivity.forEach(({ activity, date, score }) =>
-      this.logger.log(`[getForecast] best_day activity=${activity} date=${date} score=${score}`),
+      this.logger.log(
+        `[getForecast] best_day activity=${activity} date=${date} score=${score}`,
+      ),
     );
 
     return {
@@ -54,16 +72,21 @@ export class ActivityService {
     };
   }
 
-  private computeBestDays(days: Array<{ date: string; scores: ActivityScores }>) {
-    const best = days.reduce<Record<string, { date: string; score: number }>>((acc, day) => {
-      for (const activity of ALL_ACTIVITIES) {
-        if (!acc[activity] || day.scores[activity] > acc[activity].score) {
-          acc[activity] = { date: day.date, score: day.scores[activity] };
-        }
+  private computeBestDays(
+    days: Array<{ date: string; scores: ActivityScores }>,
+  ): Array<{ activity: ActivityType; date: string; score: number }> {
+    const result: Array<{
+      activity: ActivityType;
+      date: string;
+      score: number;
+    }> = [];
+    for (const activity of ALL_ACTIVITIES) {
+      let best = days[0];
+      for (const day of days) {
+        if (day.scores[activity] > best.scores[activity]) best = day;
       }
-      return acc;
-    }, {});
-
-    return ALL_ACTIVITIES.map((activity) => ({ activity, ...best[activity] }));
+      result.push({ activity, date: best.date, score: best.scores[activity] });
+    }
+    return result;
   }
 }
